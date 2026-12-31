@@ -501,7 +501,7 @@ function progCard(p){const act=S.config.activeProgramId===p.id;const {v}=planned
     h("div",{class:"spread"},h("h2",null,p.name||"Sans nom"),act?h("span",{class:"tag g"},"Actif"):p.archived?h("span",{class:"tag"},"Archivé"):h("span",{class:"tag"},"Brouillon")),
     h("div",{class:"row small muted num"},p.phase?h("span",{class:"tag b"},p.phase):null,(p.sessions||[]).length+" séances · "+tot+" séries/sem"+(p.minutes?" · "+p.minutes+" min max":"")),
     prios.length?h("div",{class:"small"},h("span",{class:"muted"},"Prioritaires : "),prios.join(", ")):null,
-    (p.sessions||[]).length?h("div",{class:"small muted"},(p.sessions||[]).map(s=>s.name).join(" · ")):null,
+    (p.sessions||[]).length?h("div",{class:"row small",style:"gap:6px"},(p.sessions||[]).map(s=>{const e=estimate(s.items);return h("span",{class:"tag num"},s.name+(e?" · ~"+e+" min":""))})):null,
     S.confirm===ck?h("div",{class:"note bad stack"},h("b",null,"Supprimer « "+(p.name||"Sans nom")+" » ? L’historique des séances est conservé."),
       h("div",{class:"row"},h("button",{class:"btn danger",onclick:()=>deleteProgram(p)},"Supprimer"),h("button",{class:"btn",onclick:()=>{S.confirm=null;render()}},"Annuler"))):
     h("div",{class:"row"},h("button",{class:"btn primary",onclick:()=>openBuilder(p.id,(p.sessions||[]).length?4:1)},"Ouvrir"),
