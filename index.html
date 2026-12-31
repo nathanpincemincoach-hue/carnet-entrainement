@@ -420,13 +420,16 @@ function startLive(p,s){const its=S.dispo&&estimate(s.items)>S.dispo?trim(s.item
 let lock=null;async function wakeLock(){try{lock=await navigator.wakeLock.request("screen")}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(S.live&&document.visibilityState==="visible")wakeLock()});
 
+// durée réelle : de la première à la dernière série renseignée, sans les pauses de plus d'1 h (séance oubliée ouverte)
+function liveMins(L){const t=L.items.flatMap(it=>it.sets).filter(x=>x.at&&(x.done||x.reps)).map(x=>x.at).sort((a,b)=>a-b);
+  let ms=0;for(let i=1;i<t.length;i++){const d=t[i]-t[i-1];if(d<=36e5)ms+=d}return t.length>1?Math.max(1,Math.round(ms/6e4)):0}
 function viewLive(){const L=S.live;const p=S.programs.get(L.programId);
   const done=L.items.reduce((a,it)=>a+it.sets.filter(x=>x.done).length,0),total=L.items.reduce((a,it)=>a+it.sets.length,0);
-  const mins=Math.max(0,Math.round((Date.now()-new Date(L.startedAt))/6e4));
+  const mins=liveMins(L);
   const blocks=[];L.items.forEach((it,i)=>{const prev=L.items[i-1];if(it.ss&&prev&&prev.ss===it.ss)blocks[blocks.length-1].push(it);else blocks.push([it])});
   return h("div",{class:"stack",style:"gap:14px"},
     h("div",{class:"spread"},h("div",null,h("div",{class:"eyebrow"},(L.programName||"Programme")+(L.dispo?" · version "+L.dispo+" min":"")),h("h1",null,L.sessionName)),
-      h("div",{class:"small muted num"},done+" / "+total+" séries · "+mins+" min")),
+      h("div",{class:"small muted num"},done+" / "+total+" séries"+(mins?" · "+mins+" min":""))),
     h("div",{class:"bar b"},h("i",{style:"width:"+(total?done/total*100:0)+"%"})),
     (()=>{let k=0;return blocks.map(b=>{if(b.length<2)return h("div",{class:"card"},liveItem(b[0],p,b));const i=k++;
       return h("div",{class:"card ss-wrap",style:"--ssc:var(--ss"+(i%6+1)+")"},h("div",{class:"ssl",style:"padding:10px 16px 0"},h("b",null,"ABCDEFGH"[i%8]),"Superset · en alternance, repos après chaque exo"),b.map(it=>liveItem(it,p,b)))})})(),
@@ -446,9 +449,9 @@ function liveItem(it,p,block){const lp=lastPerf(it);const mx=repsMax(it.reps);le
       it.sets.map((st,k)=>{const last=lp&&lp.entry.sets&&lp.entry.sets[k];return[
         h("span",{class:"idx num"},k+1),
         h("input",{type:"text",inputmode:"decimal",id:"kg-"+it.key+"-"+k,"aria-label":"Charge série "+(k+1),value:st.kg,placeholder:last?fmtKg(last.kg):"kg",oninput:e=>{st.kg=e.target.value;persistLive()}}),
-        h("input",{type:"text",inputmode:"numeric",id:"rp-"+it.key+"-"+k,"aria-label":"Répétitions série "+(k+1),value:st.reps,placeholder:last?String(last.reps):it.reps,oninput:e=>{st.reps=e.target.value;persistLive()}}),
+        h("input",{type:"text",inputmode:"numeric",id:"rp-"+it.key+"-"+k,"aria-label":"Répétitions série "+(k+1),value:st.reps,placeholder:last?String(last.reps):it.reps,oninput:e=>{st.reps=e.target.value;if(st.reps)st.at=st.at||Date.now();else if(!st.done)delete st.at;persistLive()}}),
         h("select",{id:"ri-"+it.key+"-"+k,"aria-label":"RIR série "+(k+1),onchange:e=>{st.rir=e.target.value;persistLive()}},["","0","1","2","3","4+"].map(o=>h("option",{value:o},o===""?"–":o))),
-        h("button",{class:"done-btn","aria-pressed":String(!!st.done),"aria-label":"Valider la série "+(k+1),onclick:()=>{st.done=!st.done;
+        h("button",{class:"done-btn","aria-pressed":String(!!st.done),"aria-label":"Valider la série "+(k+1),onclick:()=>{st.done=!st.done;if(st.done)st.at=st.at||Date.now();else if(!st.reps)delete st.at;
           if(st.done&&!st.reps&&last)st.reps=String(last.reps);if(st.done&&!st.kg&&last&&last.kg!=null)st.kg=String(last.kg);
           persistLive();if(st.done)startTimer(it.rest);render()}},"✓")]})),
     h("div",{class:"row",style:"margin-top:8px"},
@@ -469,7 +472,7 @@ function finishPanel(){const L=S.live;
     h("div",{class:"row"},h("button",{class:"btn primary",disabled:!valid.length||null,onclick:()=>finishLive(valid)},"Enregistrer"),h("button",{class:"btn",onclick:()=>{S.finish=false;render()}},"Retour")))}
 async function finishLive(valid){const L=S.live;const id=uid();const now=new Date();
   const log={date:now.toISOString(),day:dayKey(now),programId:L.programId,programName:L.programName||"",sessionId:L.sessionId,sessionName:L.sessionName,
-    durationMin:Math.max(1,Math.round((now-new Date(L.startedAt))/6e4)),dispo:L.dispo||0,note:L.note||"",
+    durationMin:liveMins(L)||null,dispo:L.dispo||0,note:L.note||"",
     entries:valid.map(({it,sets})=>({exId:it.exId,name:it.name,muscle:it.muscle,type:it.type,sets:sets.map(x=>({kg:num(x.kg)??0,reps:num(x.reps)??0,rir:x.rir===""?null:x.rir}))}))};
   S.logs=[{id,...log},...S.logs];S.live=null;S.finish=false;stopTimer();persistLive();toast("Séance enregistrée");render();await save("logs/"+id,log)}
 
